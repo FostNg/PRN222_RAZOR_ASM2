@@ -230,3 +230,9 @@ h1, h2, h3, h4, h5, h6, .hero-title, .font-display { font-family: Inter, ui-sans
 .hero-visual-card:hover {
     transform: scale(1.02) rotate(0.5deg);
 }
+
+/* Ẩn con mắt mặc định của trình duyệt (Edge) để tránh bị 2 con mắt trùng nhau */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+    display: none;
+}

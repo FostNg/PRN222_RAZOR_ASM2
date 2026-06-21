@@ -71,6 +71,57 @@ public class AdminController : Controller
         return RedirectToAction(nameof(Users));
     }
 
+    [HttpGet]
+    public async Task<IActionResult> PendingRequests(CancellationToken cancellationToken)
+    {
+        var requests = await _authService.GetPendingRequestsAsync(cancellationToken);
+        return View(requests);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ApproveRequest(Guid id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var verificationUrlFormat = Url.Action("Verify", "Auth", new { token = "TOKEN_PLACEHOLDER" }, Request.Scheme);
+            await _authService.ApproveAccountRequestAsync(id, verificationUrlFormat!, cancellationToken);
+            TempData["SuccessMessage"] = "Đã phê duyệt yêu cầu và gửi email hướng dẫn thiết lập mật khẩu.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Admin failed to approve request {Id}", id);
+            TempData["ErrorMessage"] = "Có lỗi xảy ra khi phê duyệt yêu cầu.";
+        }
+
+        return RedirectToAction(nameof(PendingRequests));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RejectRequest(Guid id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _authService.RejectAccountRequestAsync(id, cancellationToken);
+            TempData["SuccessMessage"] = "Đã từ chối yêu cầu cấp tài khoản.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Admin failed to reject request {Id}", id);
+            TempData["ErrorMessage"] = "Có lỗi xảy ra khi từ chối yêu cầu.";
+        }
+        return RedirectToAction(nameof(PendingRequests));
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> RejectOrBlock(Guid id, CancellationToken cancellationToken)

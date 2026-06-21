@@ -42,9 +42,11 @@ public class AuthController : Controller
                 return View(model);
             }
 
-            var user = await _authService.RegisterAsync(model.FullName, model.Email, model.Password, model.RoleId, cancellationToken);
+            var result = await HttpContext.AuthenticateAsync("TempExternalCookie"); // Chỉ là để tắt cảnh báo nếu có, phần này ko cần thiết
 
-            TempData["SuccessMessage"] = "Đăng ký thành công! Bạn có thể đăng nhập ngay lập tức.";
+            await _authService.SubmitAccountRequestAsync(model.FullName, model.Email, model.RoleId, cancellationToken);
+
+            TempData["SuccessMessage"] = "Yêu cầu của bạn đã được gửi. Vui lòng chờ Admin phê duyệt, sau đó kiểm tra email.";
             return RedirectToAction(nameof(Login));
         }
         catch (InvalidOperationException ex)
@@ -157,7 +159,7 @@ public class AuthController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> VerifyEmail(string token, CancellationToken cancellationToken)
+    public IActionResult Verify(string token)
     {
         if (string.IsNullOrEmpty(token))
         {
@@ -165,25 +167,39 @@ public class AuthController : Controller
             return RedirectToAction(nameof(Login));
         }
 
+        var model = new VerifyViewModel { Token = token };
+        return View(model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Verify(VerifyViewModel model, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid)
+        {
+            return View(model);
+        }
+
         try
         {
-            var verified = await _authService.VerifyEmailTokenAsync(token, cancellationToken);
+            var verified = await _authService.VerifyAccountRequestAndSetPasswordAsync(model.Token, model.Password, cancellationToken);
             if (verified)
             {
-                TempData["SuccessMessage"] = "Xác thực email thành công! Tài khoản của bạn đã được kích hoạt. Hãy đăng nhập.";
+                ViewBag.IsSuccess = true;
+                return View(model);
             }
             else
             {
-                TempData["ErrorMessage"] = "Mã xác thực không hợp lệ hoặc đã hết hạn. Vui lòng thử đăng ký lại.";
+                ModelState.AddModelError(string.Empty, "Mã xác thực không hợp lệ hoặc đã hết hạn.");
+                return View(model);
             }
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Lỗi khi xác thực email với token {Token}", token);
-            TempData["ErrorMessage"] = "Đã xảy ra lỗi trong quá trình xác thực email.";
+            _logger.LogError(ex, "Lỗi khi xác thực email với token {Token}", model.Token);
+            ModelState.AddModelError(string.Empty, "Đã xảy ra lỗi trong quá trình xác thực email.");
+            return View(model);
         }
-
-        return RedirectToAction(nameof(Login));
     }
 
     private async Task SignInAsync(AuthUserDto user, bool isPersistent)
